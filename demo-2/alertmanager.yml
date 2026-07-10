@@ -1,0 +1,20 @@
+global:
+  # SMTP settings — this example uses Gmail. See README for the app-password step.
+  smtp_smarthost: "smtp.gmail.com:587"
+  smtp_from: "itdefined.org@gmail.com"
+  smtp_auth_username: "itdefined.org@gmail.com"
+  smtp_auth_password: "REPLACE_WITH_GMAIL_APP_PASSWORD"   # 16-char app password, NOT your login password
+  smtp_require_tls: true
+
+route:
+  receiver: "email-team"
+  group_by: ["alertname"]
+  group_wait: 30s          # wait a bit to batch alerts that fire together
+  group_interval: 5m       # how long before sending a new notification for the group
+  repeat_interval: 1h      # re-send a still-firing alert at most once per hour
+
+receivers:
+  - name: "email-team"
+    email_configs:
+      - to: "itdefined.org@gmail.com"
+        send_resolved: true   # also email when an alert clears

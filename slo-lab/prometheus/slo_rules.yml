@@ -1,0 +1,55 @@
+# SLO: 99.9% availability, 95% of requests < 300ms
+groups:
+  - name: slo_recording_rules
+    interval: 15s
+    rules:
+      # ---- Short-window SLIs (used for burn-rate alerts + live panels) ----
+      - record: sli:availability:ratio_rate5m
+        expr: |
+          sum(rate(http_requests_total{code!~"5.."}[5m]))
+          /
+          sum(rate(http_requests_total[5m]))
+
+      - record: sli:availability:ratio_rate1h
+        expr: |
+          sum(rate(http_requests_total{code!~"5.."}[1h]))
+          /
+          sum(rate(http_requests_total[1h]))
+
+      - record: sli:availability:ratio_rate6h
+        expr: |
+          sum(rate(http_requests_total{code!~"5.."}[6h]))
+          /
+          sum(rate(http_requests_total[6h]))
+
+      - record: sli:latency_under_300ms:ratio_rate5m
+        expr: |
+          sum(rate(http_request_duration_seconds_bucket{le="0.3"}[5m]))
+          /
+          sum(rate(http_request_duration_seconds_count[5m]))
+
+      # ---- SLO window (30d rolling) ----
+      - record: sli:availability:ratio_rate30d
+        expr: |
+          sum(rate(http_requests_total{code!~"5.."}[30d]))
+          /
+          sum(rate(http_requests_total[30d]))
+
+      # ---- Error budget remaining (1.0 = full budget, 0 = exhausted) ----
+      - record: slo:error_budget:remaining
+        expr: |
+          1 - (
+            (1 - sli:availability:ratio_rate30d)
+            /
+            (1 - 0.999)
+          )
+
+      # ---- Burn rate (1 = burning exactly at budget, >1 = too fast) ----
+      - record: slo:burn_rate:5m
+        expr: (1 - sli:availability:ratio_rate5m) / (1 - 0.999)
+
+      - record: slo:burn_rate:1h
+        expr: (1 - sli:availability:ratio_rate1h) / (1 - 0.999)
+
+      - record: slo:burn_rate:6h
+        expr: (1 - sli:availability:ratio_rate6h) / (1 - 0.999)

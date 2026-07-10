@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SRE Lab — Prometheus &amp; Grafana: Step-by-Step Guide</title>
+<style>
+  :root {
+    --bg: #0f1419;
+    --panel: #1a212b;
+    --panel-2: #222b38;
+    --text: #d7e0ea;
+    --muted: #8b9bb0;
+    --accent: #e6522c;      /* Prometheus orange */
+    --accent-2: #f46800;    /* Grafana orange */
+    --green: #2ec27e;
+    --blue: #3b82f6;
+    --yellow: #f5c518;
+    --red: #e5484d;
+    --border: #2c3645;
+    --code-bg: #0b0f14;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.65;
+    font-size: 16px;
+  }
+  .layout { display: flex; max-width: 1400px; margin: 0 auto; }
+
+  /* Sidebar */
+  nav.toc {
+    position: sticky;
+    top: 0;
+    align-self: flex-start;
+    height: 100vh;
+    overflow-y: auto;
+    width: 280px;
+    flex-shrink: 0;
+    padding: 28px 20px;
+    border-right: 1px solid var(--border);
+    background: var(--panel);
+  }
+  nav.toc h2 {
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--muted);
+    margin: 0 0 14px;
+  }
+  nav.toc a {
+    display: block;
+    color: var(--text);
+    text-decoration: none;
+    padding: 6px 10px;
+    border-radius: 6px;
+    font-size: 14px;
+    margin-bottom: 2px;
+  }
+  nav.toc a:hover { background: var(--panel-2); color: #fff; }
+  nav.toc a.sub { padding-left: 24px; font-size: 13px; color: var(--muted); }
+
+  /* Main */
+  main { flex: 1; min-width: 0; padding: 40px 48px 120px; }
+
+  header.hero {
+    background: linear-gradient(135deg, #1a212b 0%, #20140f 100%);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 36px 40px;
+    margin-bottom: 36px;
+  }
+  header.hero h1 { margin: 0 0 8px; font-size: 30px; letter-spacing: -0.5px; }
+  header.hero p { margin: 0; color: var(--muted); font-size: 17px; }
+  .badges { margin-top: 18px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .badge {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 4px 12px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  h2.section {
+    font-size: 23px;
+    margin: 48px 0 16px;
+    padding-bottom: 10px;
+    border-bottom: 2px solid var(--border);
+    scroll-margin-top: 20px;
+  }
+  h3 { font-size: 18px; margin: 28px 0 10px; color: #fff; }
+
+  p { margin: 12px 0; }
+  a { color: var(--blue); }
+
+  /* Step blocks */
+  .step {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--accent);
+    border-radius: var(--radius);
+    padding: 20px 24px;
+    margin: 18px 0;
+  }
+  .step h3 { margin-top: 0; display: flex; align-items: center; gap: 12px; }
+  .step-num {
+    background: var(--accent);
+    color: #fff;
+    width: 30px; height: 30px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 15px;
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+
+  /* Code */
+  pre {
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px 18px;
+    overflow-x: auto;
+    font-size: 13.5px;
+    line-height: 1.55;
+    position: relative;
+  }
+  code {
+    font-family: "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+    font-size: 0.9em;
+  }
+  p code, li code, td code {
+    background: var(--panel-2);
+    padding: 2px 6px;
+    border-radius: 4px;
+    color: #ffd9a0;
+    font-size: 0.85em;
+  }
+  pre code { color: #cfe3f5; }
+  .cmt { color: #5c6b7a; }
+  .tok { color: #8fd3fe; }
+
+  /* Tables */
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 16px 0;
+    font-size: 14.5px;
+  }
+  th, td { text-align: left; padding: 10px 14px; border: 1px solid var(--border); }
+  th { background: var(--panel-2); color: #fff; }
+  tr:nth-child(even) td { background: rgba(255,255,255,0.02); }
+
+  /* Callouts */
+  .note, .tip, .warn {
+    border-radius: 8px;
+    padding: 14px 18px;
+    margin: 16px 0;
+    border: 1px solid var(--border);
+    font-size: 14.5px;
+  }
+  .note { background: rgba(59,130,246,0.08); border-color: rgba(59,130,246,0.4); }
+  .tip  { background: rgba(46,194,126,0.08); border-color: rgba(46,194,126,0.4); }
+  .warn { background: rgba(229,72,77,0.08);  border-color: rgba(229,72,77,0.4); }
+  .note b, .tip b, .warn b { display: block; margin-bottom: 4px; }
+  .note b { color: var(--blue); }
+  .tip b { color: var(--green); }
+  .warn b { color: var(--red); }
+
+  ul, ol { padding-left: 22px; }
+  li { margin: 6px 0; }
+
+  .pill {
+    display: inline-block;
+    padding: 1px 8px;
+    border-radius: 5px;
+    font-size: 12px;
+    font-weight: 600;
+    font-family: monospace;
+  }
+  .pill.up { background: rgba(46,194,126,0.18); color: var(--green); }
+  .pill.crit { background: rgba(229,72,77,0.18); color: var(--red); }
+  .pill.warn { background: rgba(245,197,24,0.18); color: var(--yellow); }
+
+  .arch {
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 20px;
+    overflow-x: auto;
+    font-family: monospace;
+    font-size: 13px;
+    color: var(--muted);
+    white-space: pre;
+    line-height: 1.5;
+  }
+  kbd {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-bottom-width: 2px;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 12px;
+    font-family: monospace;
+  }
+  footer {
+    margin-top: 60px;
+    padding-top: 20px;
+    border-top: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 13px;
+  }
+  @media (max-width: 900px) {
+    nav.toc { display: none; }
+    main { padding: 24px 18px 80px; }
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+
+<nav class="toc">
+  <h2>Contents</h2>
+  <a href="#overview">Overview</a>
+  <a href="#architecture">1. Architecture</a>
+  <a href="#prereqs">2. Prerequisites</a>
+  <a href="#files">3. Project files</a>
+  <a href="#start" class="sub">→ how each fits</a>
+  <a href="#start">4. Start the lab</a>
+  <a href="#verify">5. Verify it works</a>
+  <a href="#prometheus">6. Explore Prometheus</a>
+  <a href="#grafana">7. Explore Grafana</a>
+  <a href="#promql">8. PromQL cheat sheet</a>
+  <a href="#alerts">9. Trigger alerts</a>
+  <a href="#understand">10. How scraping works</a>
+  <a href="#troubleshoot">11. Troubleshooting</a>
+  <a href="#teardown">12. Teardown</a>
+  <a href="#reference">Quick reference</a>
+</nav>
+
+<main>
+
+<header class="hero">
+  <h1>SRE Lab — Prometheus &amp; Grafana</h1>
+  <p>A complete, hands-on monitoring lab. Stand it up with one command, then walk through metrics collection, dashboards, PromQL, and alerting.</p>
+  <div class="badges">
+    <span class="badge">Docker Compose</span>
+    <span class="badge">Prometheus 2.53</span>
+    <span class="badge">Grafana 11.1</span>
+    <span class="badge">Alertmanager</span>
+    <span class="badge">Node Exporter + cAdvisor</span>
+    <span class="badge">~10 min</span>
+  </div>
+</header>
+
+<!-- OVERVIEW -->
+<h2 class="section" id="overview">Overview</h2>
+<p>This lab demonstrates the full <b>observability loop</b>: an instrumented application produces metrics, Prometheus scrapes and stores them, alert rules evaluate them, Alertmanager routes any firing alerts, and Grafana visualizes everything on dashboards.</p>
+<p>By the end you will be able to:</p>
+<ul>
+  <li>Start a complete monitoring stack with a single command</li>
+  <li>Confirm Prometheus is scraping all targets</li>
+  <li>Write basic PromQL queries</li>
+  <li>Read pre-built Grafana dashboards (RED metrics + host/container resources)</li>
+  <li>Trigger and observe alerts firing through to Alertmanager</li>
+</ul>
+<p>Everything lives in <code>/Users/itd/Projects/SRE-LAB</code>.</p>
+
+<!-- ARCHITECTURE -->
+<h2 class="section" id="architecture">1. Architecture</h2>
+<p>Seven containers run on one Docker network (<code>sre-lab</code>). Prometheus pulls (<i>scrapes</i>) metrics from each target over HTTP every 15 seconds.</p>
+<div class="arch">
+                          ┌───────────────────────────┐
+                          │          Grafana          │  :3000   (dashboards)
+                          │   queries Prometheus API   │
+                          └─────────────▲─────────────┘
+                                        │ PromQL
+                                        │
+   scrape /metrics  ┌────────────────────────────────────────┐
+   every 15s        │              Prometheus                 │  :9090
+        ┌──────────▶│   - stores time series (TSDB)           │
+        │           │   - evaluates alert.rules.yml           │
+        │           └───────────────────┬────────────────────┘
+        │                               │ fires alerts
+        │                               ▼
+        │                     ┌──────────────────┐
+        │                     │   Alertmanager   │  :9093
+        │                     └──────────────────┘
+        │
+        ├── demo-app      :8000   Flask app, custom RED metrics  ◀── loadgen (drives traffic)
+        ├── node-exporter :9100   host CPU / memory / disk / net
+        └── cadvisor      :8080   per-container CPU / memory
+</div>
+<table>
+  <tr><th>Service</th><th>Port</th><th>Purpose</th></tr>
+  <tr><td>Grafana</td><td>3000</td><td>Dashboards &amp; visualization (login <code>admin</code> / <code>admin</code>)</td></tr>
+  <tr><td>Prometheus</td><td>9090</td><td>Scrapes targets, stores metrics, evaluates alert rules</td></tr>
+  <tr><td>Alertmanager</td><td>9093</td><td>Receives, groups, and routes alerts</td></tr>
+  <tr><td>Node Exporter</td><td>9100</td><td>Host-level metrics (CPU, memory, disk, network)</td></tr>
+  <tr><td>cAdvisor</td><td>8080</td><td>Per-container resource metrics</td></tr>
+  <tr><td>demo-app</td><td>8000</td><td>Flask app exposing custom application metrics</td></tr>
+  <tr><td>loadgen</td><td>—</td><td>Generates continuous traffic against the demo app</td></tr>
+</table>
+
+<!-- PREREQS -->
+<h2 class="section" id="prereqs">2. Prerequisites</h2>
+<ul>
+  <li><b>Docker Desktop</b> installed and running (Docker Engine 20+ with Compose v2).</li>
+  <li>Ports <code>3000</code>, <code>8000</code>, <code>8080</code>, <code>9090</code>, <code>9093</code>, <code>9100</code> free on your machine.</li>
+  <li>~1 GB free disk for images + a few hundred MB for metric data.</li>
+</ul>
+<p>Verify Docker is ready:</p>
+<pre><code><span class="cmt"># Both commands should print a version, and the second should not error</span>
+docker --version
+docker compose version</code></pre>
+<div class="tip"><b>Tip</b>If <code>docker compose version</code> errors, your Docker Desktop is too old — update it. Compose v2 is invoked as <code>docker compose</code> (a space), not the old <code>docker-compose</code> (a hyphen).</div>
+
+<!-- FILES -->
+<h2 class="section" id="files">3. Project files</h2>
+<p>The lab is fully defined by these files (already created in your project):</p>
+<div class="arch">SRE-LAB/
+├── docker-compose.yml          # defines all 7 services + network + volumes
+├── README.md
+├── guide.html                  # this guide
+├── prometheus/
+│   ├── prometheus.yml          # scrape config: which targets, how often
+│   └── alert.rules.yml         # alert definitions (down, errors, latency, CPU)
+├── alertmanager/
+│   └── alertmanager.yml        # alert routing config
+├── grafana/
+│   ├── provisioning/
+│   │   ├── datasources/datasource.yml   # auto-adds Prometheus as a data source
+│   │   └── dashboards/dashboards.yml    # tells Grafana to load dashboards
+│   └── dashboards/
+│       ├── demo-app.json       # RED-metrics dashboard
+│       └── host-containers.json# host + container dashboard
+├── demo-app/
+│   ├── app.py                  # Flask app; exposes /metrics
+│   ├── requirements.txt
+│   └── Dockerfile
+└── loadgen/
+    ├── loadgen.py              # hits the demo app in a loop
+    └── Dockerfile</div>
+<p id="start" style="height:1px"></p>
+<h3>How the key files fit together</h3>
+<ul>
+  <li><b>docker-compose.yml</b> is the entry point — it builds/pulls every image and wires them onto one network so they can reach each other by name (e.g. Grafana reaches <code>http://prometheus:9090</code>).</li>
+  <li><b>prometheus.yml</b> lists the <i>scrape targets</i>. Each target must expose metrics at <code>/metrics</code>.</li>
+  <li><b>Grafana provisioning</b> means zero manual setup: the data source and dashboards appear automatically on first boot.</li>
+</ul>
+
+<!-- START -->
+<h2 class="section">4. Start the lab</h2>
+
+<div class="step">
+  <h3><span class="step-num">1</span> Open a terminal in the project folder</h3>
+<pre><code>cd /Users/itd/Projects/SRE-LAB</code></pre>
+</div>
+
+<div class="step">
+  <h3><span class="step-num">2</span> Build images and start all services</h3>
+<pre><code>docker compose up -d --build</code></pre>
+  <p><code>-d</code> runs in the background (detached); <code>--build</code> builds the local <code>demo-app</code> and <code>loadgen</code> images. The first run downloads images and may take a few minutes.</p>
+</div>
+
+<div class="step">
+  <h3><span class="step-num">3</span> Confirm all seven containers are running</h3>
+<pre><code>docker compose ps</code></pre>
+  <p>Every service should show <span class="pill up">Up</span>. Give it ~30 seconds so the load generator produces data before you open the dashboards.</p>
+</div>
+
+<div class="warn"><b>Mac/Windows note</b>On Docker Desktop, Node Exporter and cAdvisor report metrics from the Docker <b>VM</b>, not the host OS directly. That is expected and perfectly fine for this demo. (The compose file already drops an unsupported <code>rslave</code> mount option for this reason.)</div>
+
+<!-- VERIFY -->
+<h2 class="section" id="verify">5. Verify it works</h2>
+<p>Three quick checks confirm the pipeline is healthy end-to-end.</p>
+
+<h3>5a. The demo app is emitting metrics</h3>
+<pre><code>curl -s localhost:8000/metrics | grep http_requests_total</code></pre>
+<p>You should see counters like:</p>
+<pre><code>http_requests_total{endpoint="/work",method="GET",status="200"} 42.0
+http_requests_total{endpoint="/error",method="GET",status="500"} 5.0</code></pre>
+
+<h3>5b. Prometheus is scraping every target</h3>
+<p>Open <a href="http://localhost:9090/targets" target="_blank">http://localhost:9090/targets</a>. All jobs should be <span class="pill up">up</span>:</p>
+<ul>
+  <li><code>prometheus</code>, <code>demo-app</code>, <code>node-exporter</code>, <code>cadvisor</code></li>
+</ul>
+<p>Or from the command line:</p>
+<pre><code>curl -s 'http://localhost:9090/api/v1/targets?state=active' \
+  | python3 -c "import sys,json; [print(t['labels']['job'], t['health']) for t in json.load(sys.stdin)['data']['activeTargets']]"</code></pre>
+
+<h3>5c. Grafana is up with dashboards provisioned</h3>
+<p>Open <a href="http://localhost:3000" target="_blank">http://localhost:3000</a> → log in with <code>admin</code> / <code>admin</code> (skip the password-change prompt or set a new one). The dashboards live under <b>Dashboards → SRE Lab</b>.</p>
+
+<!-- PROMETHEUS -->
+<h2 class="section" id="prometheus">6. Explore Prometheus</h2>
+<p>Prometheus has a built-in query UI at <a href="http://localhost:9090" target="_blank">http://localhost:9090</a>.</p>
+<ol>
+  <li>Click the <b>Graph</b> tab.</li>
+  <li>In the expression box, type <code>up</code> and press <kbd>Shift</kbd>+<kbd>Enter</kbd>. Each series with value <code>1</code> is a healthy target.</li>
+  <li>Try <code>rate(http_requests_total[1m])</code> and switch to the <b>Graph</b> view to see per-second request rates.</li>
+  <li>Use the <b>Status → Targets</b> and <b>Status → Rules</b> menus to inspect scrape health and alert rules.</li>
+</ol>
+<div class="note"><b>What is a counter?</b><code>http_requests_total</code> only ever goes up. You almost never graph it raw — you wrap it in <code>rate(...)</code> to get a per-second rate, which is what you actually care about.</div>
+
+<!-- GRAFANA -->
+<h2 class="section" id="grafana">7. Explore Grafana dashboards</h2>
+<p>Two dashboards are pre-built for you.</p>
+
+<h3>Demo App (RED metrics)</h3>
+<p>RED = <b>R</b>ate, <b>E</b>rrors, <b>D</b>uration — the three golden signals for a request-driven service.</p>
+<table>
+  <tr><th>Panel</th><th>Shows</th></tr>
+  <tr><td>Request rate by endpoint</td><td>Requests/sec split across <code>/work</code>, <code>/slow</code>, <code>/error</code></td></tr>
+  <tr><td>Error rate (5xx fraction)</td><td>Share of requests returning HTTP 5xx</td></tr>
+  <tr><td>Latency p50 / p95 / p99</td><td>Response-time percentiles from a histogram</td></tr>
+  <tr><td>Total req/s &amp; Targets up</td><td>At-a-glance health stats</td></tr>
+</table>
+
+<h3>Host &amp; Containers</h3>
+<p>Host CPU and memory (from Node Exporter) plus per-container CPU and memory (from cAdvisor).</p>
+<div class="tip"><b>Tip</b>Top-right of each dashboard: set the time range to <b>Last 15 minutes</b> and the refresh to <b>10s</b> for a lively live view during a demo.</div>
+
+<!-- PROMQL -->
+<h2 class="section" id="promql">8. PromQL cheat sheet</h2>
+<p>Paste any of these into the Prometheus expression box or a Grafana panel.</p>
+<table>
+  <tr><th>Query</th><th>Meaning</th></tr>
+  <tr><td><code>up</code></td><td>1 if a target is reachable, 0 if down</td></tr>
+  <tr><td><code>sum(rate(http_requests_total[1m]))</code></td><td>Total requests per second</td></tr>
+  <tr><td><code>sum(rate(http_requests_total[1m])) by (endpoint)</code></td><td>Request rate per endpoint</td></tr>
+  <tr><td><code>sum(rate(http_requests_total{status=~"5.."}[1m])) / sum(rate(http_requests_total[1m]))</code></td><td>5xx error ratio</td></tr>
+  <tr><td><code>histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[5m])) by (le))</code></td><td>p95 latency (seconds)</td></tr>
+  <tr><td><code>100 - (avg(rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100)</code></td><td>Host CPU busy %</td></tr>
+  <tr><td><code>sum(container_memory_usage_bytes{name=~".+"}) by (name)</code></td><td>Memory per container</td></tr>
+</table>
+<div class="note"><b>Reading the syntax</b><code>{status=~"5.."}</code> is a label filter using a regex (<code>=~</code>). <code>[1m]</code> is a range selector (last 1 minute of samples). <code>by (endpoint)</code> groups the aggregation.</div>
+
+<!-- ALERTS -->
+<h2 class="section" id="alerts">9. Trigger alerts (the fun part)</h2>
+<p>Four alert rules are defined in <code>prometheus/alert.rules.yml</code>:</p>
+<table>
+  <tr><th>Alert</th><th>Fires when</th><th>Severity</th></tr>
+  <tr><td><code>InstanceDown</code></td><td>A target is unreachable for 1m</td><td><span class="pill crit">critical</span></td></tr>
+  <tr><td><code>HighRequestErrorRate</code></td><td>demo-app 5xx ratio &gt; 5% for 2m</td><td><span class="pill warn">warning</span></td></tr>
+  <tr><td><code>HighRequestLatency</code></td><td>demo-app p95 &gt; 500ms for 2m</td><td><span class="pill warn">warning</span></td></tr>
+  <tr><td><code>HighNodeCPU</code></td><td>Host CPU &gt; 85% for 5m</td><td><span class="pill warn">warning</span></td></tr>
+</table>
+
+<div class="step">
+  <h3><span class="step-num">1</span> Watch the alerts page</h3>
+  <p>Open <a href="http://localhost:9090/alerts" target="_blank">http://localhost:9090/alerts</a>. Alerts move through <b>Inactive</b> → <b>Pending</b> (condition true, waiting out the <code>for:</code> duration) → <b>Firing</b>.</p>
+</div>
+
+<div class="step">
+  <h3><span class="step-num">2</span> Drive errors to fire <code>HighRequestErrorRate</code></h3>
+<pre><code><span class="cmt"># Hammer the error endpoint (~30% of these return 500)</span>
+for i in $(seq 1 500); do curl -s localhost:8000/error >/dev/null & done</code></pre>
+  <p>Within ~2 minutes the error-rate alert turns <span class="pill crit">Firing</span>.</p>
+</div>
+
+<div class="step">
+  <h3><span class="step-num">3</span> Take a target down to fire <code>InstanceDown</code></h3>
+<pre><code>docker compose stop demo-app    <span class="cmt"># wait ~1 min, watch it fire</span>
+docker compose start demo-app   <span class="cmt"># bring it back; alert resolves</span></code></pre>
+</div>
+
+<div class="step">
+  <h3><span class="step-num">4</span> See the alert in Alertmanager</h3>
+  <p>Open <a href="http://localhost:9093" target="_blank">http://localhost:9093</a>. Firing alerts show here, grouped by <code>alertname</code>. This is where you would normally route to Slack, email, or PagerDuty.</p>
+</div>
+
+<div class="tip"><b>Add a real notification</b>Edit <code>alertmanager/alertmanager.yml</code> to add a <code>slack_configs</code> or <code>email_configs</code> block under the receiver, then run <code>docker compose restart alertmanager</code>.</div>
+
+<!-- UNDERSTAND -->
+<h2 class="section" id="understand">10. How scraping works (the mental model)</h2>
+<ol>
+  <li>Each target exposes current metric values as plain text at <code>GET /metrics</code>.</li>
+  <li>Prometheus reads <code>prometheus.yml</code> to learn which targets to scrape and how often (here, every 15s).</li>
+  <li>On each scrape it stores a timestamped sample for every series into its local time-series database (TSDB).</li>
+  <li>Every 15s it also evaluates the rules in <code>alert.rules.yml</code>; if a condition stays true past its <code>for:</code> window, the alert fires and is pushed to Alertmanager.</li>
+  <li>Grafana never scrapes anything — it just sends PromQL queries to the Prometheus API and draws the results.</li>
+</ol>
+<div class="note"><b>Pull, not push</b>Prometheus is a <i>pull</i>-based system: <b>it</b> reaches out to targets. This is why adding a new service to monitoring is just adding it to <code>scrape_configs</code> — no agent has to know where Prometheus lives.</div>
+
+<h3>Adding your own target</h3>
+<p>To monitor another service, add a job to <code>prometheus/prometheus.yml</code>:</p>
+<pre><code>  - job_name: my-service
+    static_configs:
+      - targets: ["my-service:9000"]</code></pre>
+<p>Then reload Prometheus without downtime:</p>
+<pre><code>docker compose restart prometheus
+<span class="cmt"># or, since --web.enable-lifecycle is set:</span>
+curl -X POST http://localhost:9090/-/reload</code></pre>
+
+<!-- TROUBLESHOOT -->
+<h2 class="section" id="troubleshoot">11. Troubleshooting</h2>
+<table>
+  <tr><th>Symptom</th><th>Fix</th></tr>
+  <tr><td>A target shows <span class="pill crit">down</span> in Prometheus</td><td>Check the container: <code>docker compose logs &lt;service&gt;</code>. Confirm it's <code>Up</code> in <code>docker compose ps</code>.</td></tr>
+  <tr><td>Grafana panels say "No data"</td><td>Wait ~30–60s for samples to accumulate; confirm the time range is recent; confirm the Prometheus data source is green under <b>Connections → Data sources</b>.</td></tr>
+  <tr><td>"port is already allocated"</td><td>Another process owns the port. Stop it, or change the host port mapping in <code>docker-compose.yml</code> (e.g. <code>"3001:3000"</code>).</td></tr>
+  <tr><td>Dashboards missing</td><td>Check provisioning logs: <code>docker compose logs grafana | grep -i provision</code>.</td></tr>
+  <tr><td>Changes to a config file not taking effect</td><td>Restart that service: <code>docker compose restart prometheus</code> (config is mounted read-only, so restart re-reads it).</td></tr>
+</table>
+<p>Follow logs for any service live:</p>
+<pre><code>docker compose logs -f prometheus
+docker compose logs -f grafana</code></pre>
+
+<!-- TEARDOWN -->
+<h2 class="section" id="teardown">12. Teardown</h2>
+<pre><code><span class="cmt"># Stop everything but keep stored metrics + Grafana state</span>
+docker compose down
+
+<span class="cmt"># Stop AND delete all data volumes (clean slate)</span>
+docker compose down -v
+
+<span class="cmt"># Stop a single service</span>
+docker compose stop loadgen</code></pre>
+
+<!-- REFERENCE -->
+<h2 class="section" id="reference">Quick reference</h2>
+<table>
+  <tr><th>What</th><th>URL / Command</th></tr>
+  <tr><td>Grafana</td><td><a href="http://localhost:3000" target="_blank">http://localhost:3000</a> (admin / admin)</td></tr>
+  <tr><td>Prometheus</td><td><a href="http://localhost:9090" target="_blank">http://localhost:9090</a></td></tr>
+  <tr><td>Prometheus targets</td><td><a href="http://localhost:9090/targets" target="_blank">/targets</a></td></tr>
+  <tr><td>Prometheus alerts</td><td><a href="http://localhost:9090/alerts" target="_blank">/alerts</a></td></tr>
+  <tr><td>Alertmanager</td><td><a href="http://localhost:9093" target="_blank">http://localhost:9093</a></td></tr>
+  <tr><td>Demo app metrics</td><td><a href="http://localhost:8000/metrics" target="_blank">http://localhost:8000/metrics</a></td></tr>
+  <tr><td>Start</td><td><code>docker compose up -d --build</code></td></tr>
+  <tr><td>Status</td><td><code>docker compose ps</code></td></tr>
+  <tr><td>Logs</td><td><code>docker compose logs -f &lt;service&gt;</code></td></tr>
+  <tr><td>Stop</td><td><code>docker compose down</code></td></tr>
+</table>
+
+<footer>
+  SRE Lab — Prometheus &amp; Grafana demonstration. Generated guide. All services run locally via Docker Compose.
+</footer>
+
+</main>
+</div>
+</body>
+</html>

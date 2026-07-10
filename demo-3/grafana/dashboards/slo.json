@@ -1,0 +1,100 @@
+{
+  "annotations": { "list": [] },
+  "editable": true,
+  "graphTooltip": 1,
+  "title": "SLO / Error Budgets",
+  "uid": "slo-error-budgets",
+  "tags": ["sre-lab", "slo"],
+  "time": { "from": "now-1h", "to": "now" },
+  "refresh": "10s",
+  "schemaVersion": 39,
+  "panels": [
+    {
+      "type": "gauge",
+      "title": "Error budget remaining (30d)",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 9, "w": 12, "x": 0, "y": 0 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit", "min": 0, "max": 1,
+          "thresholds": { "mode": "absolute", "steps": [
+            { "color": "red", "value": null },
+            { "color": "orange", "value": 0.25 },
+            { "color": "green", "value": 0.5 }
+          ] }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "slo:period_error_budget_remaining:ratio{sloth_service=\"demo-app\"}",
+          "legendFormat": "{{sloth_slo}}"
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "Current burn rate (x)  — >1 means budget will run out",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 9, "w": 12, "x": 12, "y": 0 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none", "decimals": 2,
+          "color": { "mode": "thresholds" },
+          "thresholds": { "mode": "absolute", "steps": [
+            { "color": "green", "value": null },
+            { "color": "orange", "value": 1 },
+            { "color": "red", "value": 5 }
+          ] }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "slo:current_burn_rate:ratio{sloth_service=\"demo-app\"}",
+          "legendFormat": "{{sloth_slo}}"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "SLI error ratio (5m)  vs  budget line",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 9, "w": 12, "x": 0, "y": 9 },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0 }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "slo:sli_error:ratio_rate5m{sloth_service=\"demo-app\"}",
+          "legendFormat": "{{sloth_slo}} error ratio"
+        },
+        {
+          "refId": "B",
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "1 - slo:objective:ratio{sloth_service=\"demo-app\"}",
+          "legendFormat": "{{sloth_slo}} budget (allowed)"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Error budget remaining over time",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 9, "w": 12, "x": 12, "y": 9 },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "max": 1 }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "slo:period_error_budget_remaining:ratio{sloth_service=\"demo-app\"}",
+          "legendFormat": "{{sloth_slo}}"
+        }
+      ]
+    }
+  ]
+}

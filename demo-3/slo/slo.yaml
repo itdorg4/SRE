@@ -1,0 +1,75 @@
+# Sloth SLO specification for the demo app.
+# Docs: https://sloth.dev  |  Spec: version "prometheus/v1"
+#
+# Sloth reads this file and GENERATES Prometheus recording + multi-window
+# burn-rate alert rules from it. You do not hand-write burn-rate math.
+#
+#   Regenerate rules after editing this file:
+#     docker compose run --rm sloth generate \
+#       -i /input/slo.yaml -o /rules/slo.rules.yml
+#     docker compose restart prometheus
+#
+version: "prometheus/v1"
+service: "demo-app"
+labels:
+  owner: "sre-lab"
+  tier: "demo"
+
+slos:
+  # ----------------------------------------------------------------------
+  # SLO 1: Availability — 99.5% of requests should NOT return 5xx.
+  # Error budget = 0.5% of requests over a rolling 30 days.
+  # ----------------------------------------------------------------------
+  - name: "requests-availability"
+    objective: 99.5
+    description: "99.5% of HTTP requests to the demo app succeed (non-5xx)."
+    labels:
+      slo_type: "availability"
+    sli:
+      events:
+        error_query: sum(rate(http_requests_total{status=~"5.."}[{{.window}}]))
+        total_query: sum(rate(http_requests_total[{{.window}}]))
+    alerting:
+      name: DemoAppAvailability
+      labels:
+        category: "availability"
+      annotations:
+        summary: "Demo app is burning its availability error budget."
+      # Fast-burn: page. Slow-burn: ticket. Sloth generates both from these.
+      page_alert:
+        labels:
+          severity: "critical"
+      ticket_alert:
+        labels:
+          severity: "warning"
+
+  # ----------------------------------------------------------------------
+  # SLO 2: Latency — 95% of requests should complete in under 500ms.
+  # "Bad" event = a request that took longer than the 0.5s histogram bucket.
+  # ----------------------------------------------------------------------
+  - name: "requests-latency"
+    objective: 95.0
+    description: "95% of HTTP requests complete in under 500ms."
+    labels:
+      slo_type: "latency"
+    sli:
+      events:
+        error_query: >-
+          (
+            sum(rate(http_request_duration_seconds_count[{{.window}}]))
+            -
+            sum(rate(http_request_duration_seconds_bucket{le="0.5"}[{{.window}}]))
+          )
+        total_query: sum(rate(http_request_duration_seconds_count[{{.window}}]))
+    alerting:
+      name: DemoAppLatency
+      labels:
+        category: "latency"
+      annotations:
+        summary: "Demo app is burning its latency error budget (p-slow > 500ms)."
+      page_alert:
+        labels:
+          severity: "critical"
+      ticket_alert:
+        labels:
+          severity: "warning"

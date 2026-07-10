@@ -1,0 +1,152 @@
+name: sre-lab
+
+services:
+  prometheus:
+    image: prom/prometheus:v2.53.0
+    container_name: prometheus
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+      - --web.enable-lifecycle
+    volumes:
+      - ./prometheus:/etc/prometheus:ro
+      - prometheus_data:/prometheus
+    ports:
+      - "9090:9090"
+    networks:
+      - sre-lab
+
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    container_name: alertmanager
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+    volumes:
+      - ./alertmanager:/etc/alertmanager:ro
+    ports:
+      - "9093:9093"
+    networks:
+      - sre-lab
+
+  mailpit:
+    image: axllent/mailpit:v1.20
+    container_name: mailpit
+    restart: unless-stopped
+    ports:
+      - "8025:8025"   # web inbox UI
+      - "1025:1025"   # SMTP endpoint Alertmanager sends to
+    networks:
+      - sre-lab
+
+  incident-simulator:
+    build: ./incident-simulator
+    container_name: incident-simulator
+    restart: unless-stopped
+    environment:
+      - ALERTMANAGER_URL=http://alertmanager:9093
+    ports:
+      - "8090:8090"
+    depends_on:
+      - alertmanager
+    networks:
+      - sre-lab
+
+  grafana:
+    image: grafana/grafana:11.1.0
+    container_name: grafana
+    restart: unless-stopped
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus
+    networks:
+      - sre-lab
+
+  node-exporter:
+    image: prom/node-exporter:v1.8.1
+    container_name: node-exporter
+    restart: unless-stopped
+    command:
+      - --path.rootfs=/host
+    pid: host
+    volumes:
+      # Docker Desktop (Mac/Windows) doesn't support rslave propagation on /,
+      # so use a plain read-only bind. On a native Linux host you can switch
+      # this back to "/:/host:ro,rslave" for fuller filesystem visibility.
+      - /:/host:ro
+    ports:
+      - "9100:9100"
+    networks:
+      - sre-lab
+
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.49.1
+    container_name: cadvisor
+    restart: unless-stopped
+    privileged: true
+    devices:
+      - /dev/kmsg
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+      # Docker socket lets cAdvisor resolve container names/images (otherwise
+      # the name/image labels come back empty on Docker Desktop).
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    ports:
+      - "8081:8080"
+    networks:
+      - sre-lab
+
+  demo-app:
+    build: ./demo-app
+    container_name: demo-app
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    networks:
+      - sre-lab
+
+  # One-shot helper: generates Prometheus burn-rate rules from slo/slo.yaml.
+  # It is NOT started by `docker compose up` (it's behind the "tools" profile).
+  # Run it on demand:
+  #   docker compose run --rm sloth generate -i /input/slo.yaml -o /rules/slo.rules.yml
+  sloth:
+    image: ghcr.io/slok/sloth:v0.11.0
+    profiles: ["tools"]
+    volumes:
+      - ./slo:/input:ro
+      - ./prometheus:/rules
+    networks:
+      - sre-lab
+
+  loadgen:
+    build: ./loadgen
+    container_name: loadgen
+    restart: unless-stopped
+    environment:
+      - TARGET_URL=http://demo-app:8000
+    depends_on:
+      - demo-app
+    networks:
+      - sre-lab
+
+volumes:
+  prometheus_data:
+  grafana_data:
+
+networks:
+  sre-lab:
+    driver: bridge

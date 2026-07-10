@@ -1,0 +1,165 @@
+# SLO recording rules for the demo app.
+#
+# These mirror the metric names Sloth generates from slo/slo.yaml
+# (slo:sli_error:ratio_rate*, slo:objective:ratio, slo:current_burn_rate:ratio,
+# slo:period_error_budget_remaining:ratio) so the "SLO / Error Budgets"
+# Grafana dashboard works without depending on the Sloth image.
+#
+# You can still regenerate the full Sloth ruleset (with multi-window burn-rate
+# ALERTS) later with:
+#   docker compose run --rm sloth generate -i /input/slo.yaml -o /rules/slo.rules.yml
+#
+# Windows: 5m = fast/live signal, 1h = period proxy for budget remaining
+# (a real 30d SLO uses a 30d window; 1h keeps the lab responsive to demos).
+
+groups:
+  # ====================================================================
+  # SLO 1 — Availability: 99.5% of requests non-5xx  (budget = 0.5%)
+  # ====================================================================
+  - name: slo_demo-app_requests-availability
+    rules:
+      - record: slo:sli_error:ratio_rate5m
+        expr: |
+          sum(rate(http_requests_total{status=~"5.."}[5m]))
+            /
+          sum(rate(http_requests_total[5m]))
+        labels:
+          sloth_service: demo-app
+          sloth_slo: requests-availability
+          sloth_id: demo-app-requests-availability
+
+      - record: slo:sli_error:ratio_rate1h
+        expr: |
+          sum(rate(http_requests_total{status=~"5.."}[1h]))
+            /
+          sum(rate(http_requests_total[1h]))
+        labels:
+          sloth_service: demo-app
+          sloth_slo: requests-availability
+          sloth_id: demo-app-requests-availability
+
+      - record: slo:objective:ratio
+        expr: vector(0.995)
+        labels:
+          sloth_service: demo-app
+          sloth_slo: requests-availability
+          sloth_id: demo-app-requests-availability
+
+      - record: slo:error_budget:ratio
+        expr: vector(0.005)
+        labels:
+          sloth_service: demo-app
+          sloth_slo: requests-availability
+          sloth_id: demo-app-requests-availability
+
+      - record: slo:current_burn_rate:ratio
+        expr: slo:sli_error:ratio_rate5m{sloth_slo="requests-availability"} / 0.005
+        labels:
+          sloth_service: demo-app
+          sloth_slo: requests-availability
+          sloth_id: demo-app-requests-availability
+
+      - record: slo:period_error_budget_remaining:ratio
+        expr: |
+          clamp_min(clamp_max(
+            1 - (
+              (sum(rate(http_requests_total{status=~"5.."}[15m])) / sum(rate(http_requests_total[15m])))
+              / 0.005
+            ), 1), 0)
+        labels:
+          sloth_service: demo-app
+          sloth_slo: requests-availability
+          sloth_id: demo-app-requests-availability
+
+  # ====================================================================
+  # SLO 2 — Latency: 95% of requests under 500ms  (budget = 5%)
+  # "error" = requests slower than the le="0.5" histogram bucket.
+  # ====================================================================
+  - name: slo_demo-app_requests-latency
+    rules:
+      - record: slo:sli_error:ratio_rate5m
+        expr: |
+          (
+            sum(rate(http_request_duration_seconds_count[5m]))
+            - sum(rate(http_request_duration_seconds_bucket{le="0.5"}[5m]))
+          )
+            /
+          sum(rate(http_request_duration_seconds_count[5m]))
+        labels:
+          sloth_service: demo-app
+          sloth_slo: requests-latency
+          sloth_id: demo-app-requests-latency
+
+      - record: slo:sli_error:ratio_rate1h
+        expr: |
+          (
+            sum(rate(http_request_duration_seconds_count[1h]))
+            - sum(rate(http_request_duration_seconds_bucket{le="0.5"}[1h]))
+          )
+            /
+          sum(rate(http_request_duration_seconds_count[1h]))
+        labels:
+          sloth_service: demo-app
+          sloth_slo: requests-latency
+          sloth_id: demo-app-requests-latency
+
+      - record: slo:objective:ratio
+        expr: vector(0.95)
+        labels:
+          sloth_service: demo-app
+          sloth_slo: requests-latency
+          sloth_id: demo-app-requests-latency
+
+      - record: slo:error_budget:ratio
+        expr: vector(0.05)
+        labels:
+          sloth_service: demo-app
+          sloth_slo: requests-latency
+          sloth_id: demo-app-requests-latency
+
+      - record: slo:current_burn_rate:ratio
+        expr: slo:sli_error:ratio_rate5m{sloth_slo="requests-latency"} / 0.05
+        labels:
+          sloth_service: demo-app
+          sloth_slo: requests-latency
+          sloth_id: demo-app-requests-latency
+
+      - record: slo:period_error_budget_remaining:ratio
+        expr: |
+          clamp_min(clamp_max(
+            1 - (
+              (
+                (sum(rate(http_request_duration_seconds_count[15m])) - sum(rate(http_request_duration_seconds_bucket{le="0.5"}[15m])))
+                / sum(rate(http_request_duration_seconds_count[15m]))
+              )
+              / 0.05
+            ), 1), 0)
+        labels:
+          sloth_service: demo-app
+          sloth_slo: requests-latency
+          sloth_id: demo-app-requests-latency
+
+  # ====================================================================
+  # Burn-rate alerts (fast + slow burn) — the Google SRE pattern.
+  # ====================================================================
+  - name: slo_demo-app_burn_alerts
+    rules:
+      - alert: SLOErrorBudgetFastBurn
+        expr: slo:current_burn_rate:ratio{sloth_service="demo-app"} > 14.4
+        for: 2m
+        labels:
+          severity: critical
+          category: slo
+        annotations:
+          summary: "Fast burn on {{ $labels.sloth_slo }} SLO"
+          description: "Burn rate {{ $value | printf \"%.1f\" }}x — the 30d error budget would be exhausted in ~2 days at this pace."
+
+      - alert: SLOErrorBudgetSlowBurn
+        expr: slo:current_burn_rate:ratio{sloth_service="demo-app"} > 3 and slo:current_burn_rate:ratio{sloth_service="demo-app"} <= 14.4
+        for: 15m
+        labels:
+          severity: warning
+          category: slo
+        annotations:
+          summary: "Slow burn on {{ $labels.sloth_slo }} SLO"
+          description: "Burn rate {{ $value | printf \"%.1f\" }}x — sustained budget consumption above target."

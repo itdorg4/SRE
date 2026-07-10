@@ -1,0 +1,13 @@
+{
+  "name": "demo-2-monitored-app",
+  "version": "1.0.0",
+  "description": "Simple Node.js app instrumented with Prometheus metrics",
+  "main": "app.js",
+  "scripts": {
+    "start": "node app.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "prom-client": "^15.1.3"
+  }
+}

@@ -1,0 +1,69 @@
+global:
+  resolve_timeout: 5m
+
+  # --- Email transport ---------------------------------------------------
+  # DEFAULT: Mailpit, a local fake SMTP server. Mail never leaves your
+  # machine; view it at http://localhost:8025. No credentials needed.
+  smtp_smarthost: "mailpit:1025"
+  smtp_from: "sre-lab@localhost"
+  smtp_require_tls: false
+  #
+  # To switch to REAL Gmail delivery instead, comment the three lines above
+  # and uncomment + fill these (needs a Gmail App Password, not your login):
+  #   smtp_smarthost: "smtp.gmail.com:587"
+  #   smtp_from: "YOUR_ADDRESS@gmail.com"
+  #   smtp_auth_username: "YOUR_ADDRESS@gmail.com"
+  #   smtp_auth_password: "YOUR_16_CHAR_APP_PASSWORD"
+  #   smtp_require_tls: true
+
+# Route incidents by severity. All go to the same inbox here, but each
+# severity gets its own timing — P1 pages instantly and repeats often,
+# lower severities wait and repeat less. Split receivers later if you want
+# different recipients per severity.
+route:
+  receiver: email-incidents
+  group_by: ["alertname", "severity", "service"]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  routes:
+    - matchers: ['severity="P1"']
+      receiver: email-incidents
+      group_wait: 0s
+      repeat_interval: 30m
+    - matchers: ['severity="P2"']
+      receiver: email-incidents
+      group_wait: 10s
+      repeat_interval: 1h
+    - matchers: ['severity=~"P3|P4"']
+      receiver: email-incidents
+      group_wait: 30s
+      repeat_interval: 4h
+
+receivers:
+  - name: email-incidents
+    email_configs:
+      - to: "itdefined.org4@gmail.com"
+        send_resolved: true
+        headers:
+          Subject: '[{{ .Status | toUpper }}] {{ .CommonLabels.severity }} — {{ .CommonAnnotations.summary }}'
+        html: |
+          <div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;max-width:640px">
+            <h2 style="margin:0 0 4px">
+              {{ .CommonLabels.severity }} incident — <span style="text-transform:uppercase">{{ .Status }}</span>
+            </h2>
+            <p style="color:#666;margin:0 0 16px">Service: <b>{{ .CommonLabels.service }}</b></p>
+            {{ range .Alerts }}
+              <table style="border-collapse:collapse;width:100%;margin-bottom:12px">
+                <tr><td style="padding:6px 10px;background:#f4f4f4;width:120px"><b>Severity</b></td>
+                    <td style="padding:6px 10px">{{ .Labels.severity }}</td></tr>
+                <tr><td style="padding:6px 10px;background:#f4f4f4"><b>Summary</b></td>
+                    <td style="padding:6px 10px">{{ .Annotations.summary }}</td></tr>
+                <tr><td style="padding:6px 10px;background:#f4f4f4"><b>Description</b></td>
+                    <td style="padding:6px 10px">{{ .Annotations.description }}</td></tr>
+                <tr><td style="padding:6px 10px;background:#f4f4f4"><b>Status</b></td>
+                    <td style="padding:6px 10px">{{ .Status }} (started {{ .StartsAt }})</td></tr>
+              </table>
+            {{ end }}
+            <p style="color:#999;font-size:12px">Sent by SRE Lab Alertmanager · source: incident-simulator</p>
+          </div>
